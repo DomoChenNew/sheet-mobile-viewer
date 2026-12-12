@@ -405,7 +405,7 @@ body {
 
 .col-select {
   height: 42px;
-  max-width: 132px;
+  max-width: 120px;
   padding: 0 8px;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
@@ -413,6 +413,27 @@ body {
   color: var(--text);
   font-size: 13px;
   font-family: inherit;
+}
+
+.sort-btn {
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-family: inherit;
+}
+
+.sort-btn:active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: var(--primary);
 }
 
 .list-container {

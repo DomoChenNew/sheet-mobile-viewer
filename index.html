@@ -113,6 +113,7 @@
           </div>
 
           <select id="title-col-select" class="col-select" aria-label="選擇卡片主標題欄位" title="主標題欄位"></select>
+          <button id="btn-sort-order" class="sort-btn" type="button" title="切換時間排序（新到舊 / 舊到新）">↓ 新→舊</button>
         </div>
       </header>
 
@@ -219,6 +220,12 @@
           <div id="sheet-tabs-group" class="form-group hidden">
             <label for="select-sheet-tab" class="form-label">切換工作表分頁</label>
             <select id="select-sheet-tab" class="form-input"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="select-sort-col" class="form-label">時間排序依據欄位</label>
+            <select id="select-sort-col" class="form-input"></select>
+            <p class="form-help">預設會自動偵測時間／日期欄位（支援 Google 表單「上午／下午」時間戳記），若無則依試算表列順序排序。</p>
           </div>
 
           <div class="modal-actions">

@@ -5,6 +5,7 @@
     CLIENT_ID: 'smv_google_client_id',
     LONG_THRESHOLD: 'smv_long_threshold',
     FONT_SIZE: 'smv_font_size',
+    SORT_ORDER: 'smv_sort_order',
   };
 
   const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
@@ -15,6 +16,9 @@
     clientId: '',
     longThreshold: Number(window.APP_CONFIG?.LONG_TEXT_THRESHOLD ?? 70),
     fontSize: 15,
+    sortOrder: 'desc', // 'desc' = 新→舊, 'asc' = 舊→新
+    sortColIndex: -1,  // -1 = 自動偵測, -2 = 試算表列順序, >=0 = 指定欄位
+    detectedTimeColIndex: -1,
     accessToken: null,
     tokenClient: null,
     isDemo: false,
@@ -55,6 +59,7 @@
     searchInput: document.getElementById('search-input'),
     btnClearSearch: document.getElementById('btn-clear-search'),
     titleColSelect: document.getElementById('title-col-select'),
+    btnSortOrder: document.getElementById('btn-sort-order'),
     listContainer: document.getElementById('list-container'),
 
     btnBackList: document.getElementById('btn-back-list'),
@@ -81,6 +86,7 @@
     inputLongThreshold: document.getElementById('input-long-threshold'),
     sheetTabsGroup: document.getElementById('sheet-tabs-group'),
     selectSheetTab: document.getElementById('select-sheet-tab'),
+    selectSortCol: document.getElementById('select-sort-col'),
     btnSaveSettings: document.getElementById('btn-save-settings'),
     btnLogout: document.getElementById('btn-logout'),
 
@@ -93,6 +99,7 @@
   function init() {
     loadSavedPreferences();
     applyFontSize();
+    updateSortButtonUI();
 
     if (window.APP_CONFIG?.APP_TITLE) {
       document.title = window.APP_CONFIG.APP_TITLE;
@@ -126,6 +133,11 @@
     const savedFont = Number(localStorage.getItem(STORAGE_KEYS.FONT_SIZE));
     if (savedFont >= 12 && savedFont <= 24) {
       state.fontSize = savedFont;
+    }
+
+    const savedSort = localStorage.getItem(STORAGE_KEYS.SORT_ORDER);
+    if (savedSort === 'asc' || savedSort === 'desc') {
+      state.sortOrder = savedSort;
     }
   }
 
@@ -174,6 +186,19 @@
     el.titleColSelect.addEventListener('change', (e) => {
       state.titleColIndex = Number(e.target.value);
       renderList();
+    });
+
+    el.btnSortOrder.addEventListener('click', () => {
+      state.sortOrder = state.sortOrder === 'desc' ? 'asc' : 'desc';
+      localStorage.setItem(STORAGE_KEYS.SORT_ORDER, state.sortOrder);
+      updateSortButtonUI();
+      applyFilterAndRenderList();
+      const colLabel = getEffectiveSortLabel();
+      showToast(
+        state.sortOrder === 'desc'
+          ? `排序：新 → 舊（${colLabel}）`
+          : `排序：舊 → 新（${colLabel}）`
+      );
     });
 
     el.btnBackList.addEventListener('click', () => {
@@ -408,12 +433,124 @@
     state.titleColIndex = 0;
     populateTitleColumnSelect();
 
+    state.detectedTimeColIndex = detectTimeColumn(state.headers, state.rows);
+    populateSortColSelect();
+
     state.searchQuery = '';
     el.searchInput.value = '';
     el.btnClearSearch.classList.add('hidden');
 
     renderListHeader();
     applyFilterAndRenderList();
+  }
+
+  function parseDateValue(str) {
+    if (!str) return NaN;
+    const s = str.trim();
+    if (!s) return NaN;
+
+    const zhMatch = s.match(
+      /^(\d{4})[\/\-年](\d{1,2})[\/\-月](\d{1,2})日?(?:\s*(上午|下午|AM|PM)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?/i
+    );
+    if (zhMatch) {
+      const y = Number(zhMatch[1]);
+      const mo = Number(zhMatch[2]) - 1;
+      const d = Number(zhMatch[3]);
+      let hh = zhMatch[5] !== undefined ? Number(zhMatch[5]) : 0;
+      const mm = zhMatch[6] !== undefined ? Number(zhMatch[6]) : 0;
+      const ss = zhMatch[7] !== undefined ? Number(zhMatch[7]) : 0;
+      const ampm = (zhMatch[4] || zhMatch[8] || '').toUpperCase();
+      if ((ampm === '下午' || ampm === 'PM') && hh < 12) hh += 12;
+      if ((ampm === '上午' || ampm === 'AM') && hh === 12) hh = 0;
+      const dt = new Date(y, mo, d, hh, mm, ss);
+      if (!Number.isNaN(dt.getTime())) return dt.getTime();
+    }
+
+    const usMatch = s.match(
+      /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i
+    );
+    if (usMatch) {
+      const mo = Number(usMatch[1]) - 1;
+      const d = Number(usMatch[2]);
+      const y = Number(usMatch[3]);
+      let hh = usMatch[4] !== undefined ? Number(usMatch[4]) : 0;
+      const mm = usMatch[5] !== undefined ? Number(usMatch[5]) : 0;
+      const ss = usMatch[6] !== undefined ? Number(usMatch[6]) : 0;
+      const ampm = (usMatch[7] || '').toUpperCase();
+      if (ampm === 'PM' && hh < 12) hh += 12;
+      if (ampm === 'AM' && hh === 12) hh = 0;
+      const dt = new Date(y, mo, d, hh, mm, ss);
+      if (!Number.isNaN(dt.getTime())) return dt.getTime();
+    }
+
+    if (/[\/\-:]/.test(s)) {
+      const t = Date.parse(s);
+      if (!Number.isNaN(t)) return t;
+    }
+    return NaN;
+  }
+
+  function detectTimeColumn(headers, rows) {
+    const keywordRe = /(時間戳記|時間|日期|建立|更新|timestamp|date|time|created|updated)/i;
+    const sampleRows = rows.slice(0, 20);
+
+    for (let c = 0; c < headers.length; c++) {
+      if (keywordRe.test(headers[c])) {
+        const validCount = sampleRows.filter((r) => !Number.isNaN(parseDateValue(r.values[c]))).length;
+        if (validCount > 0) return c;
+      }
+    }
+    for (let c = 0; c < headers.length; c++) {
+      const nonEmpty = sampleRows.filter((r) => (r.values[c] || '').trim() !== '');
+      if (nonEmpty.length === 0) continue;
+      const validCount = nonEmpty.filter((r) => !Number.isNaN(parseDateValue(r.values[c]))).length;
+      if (validCount / nonEmpty.length >= 0.6) return c;
+    }
+    return -1;
+  }
+
+  function populateSortColSelect() {
+    el.selectSortCol.innerHTML = '';
+    const autoLabel =
+      state.detectedTimeColIndex >= 0
+        ? `自動偵測（${state.headers[state.detectedTimeColIndex]}）`
+        : '自動偵測（依試算表列順序）';
+
+    const optAuto = document.createElement('option');
+    optAuto.value = '-1';
+    optAuto.textContent = autoLabel;
+    el.selectSortCol.appendChild(optAuto);
+
+    const optRow = document.createElement('option');
+    optRow.value = '-2';
+    optRow.textContent = '試算表列順序';
+    el.selectSortCol.appendChild(optRow);
+
+    state.headers.forEach((h, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = `欄位：${h}`;
+      el.selectSortCol.appendChild(opt);
+    });
+
+    el.selectSortCol.value = String(state.sortColIndex);
+  }
+
+  function getEffectiveSortColIndex() {
+    if (state.sortColIndex === -2) return -2;
+    if (state.sortColIndex >= 0 && state.sortColIndex < state.headers.length) {
+      return state.sortColIndex;
+    }
+    return state.detectedTimeColIndex;
+  }
+
+  function getEffectiveSortLabel() {
+    const idx = getEffectiveSortColIndex();
+    return idx >= 0 ? `依 ${state.headers[idx]}` : '依試算表順序';
+  }
+
+  function updateSortButtonUI() {
+    el.btnSortOrder.textContent = state.sortOrder === 'desc' ? '↓ 新→舊' : '↑ 舊→新';
   }
 
   function populateTitleColumnSelect() {
@@ -455,13 +592,37 @@
 
   function applyFilterAndRenderList() {
     const q = state.searchQuery.toLowerCase();
-    if (!q) {
-      state.filteredRows = state.rows;
-    } else {
-      state.filteredRows = state.rows.filter((row) =>
-        row.values.some((val) => val.toLowerCase().includes(q))
-      );
-    }
+    const base = !q
+      ? state.rows.slice()
+      : state.rows.filter((row) =>
+          row.values.some((val) => val.toLowerCase().includes(q))
+        );
+
+    const sortCol = getEffectiveSortColIndex();
+    const dir = state.sortOrder === 'desc' ? -1 : 1;
+
+    base.sort((a, b) => {
+      if (sortCol >= 0) {
+        const ta = parseDateValue(a.values[sortCol]);
+        const tb = parseDateValue(b.values[sortCol]);
+        const aValid = !Number.isNaN(ta);
+        const bValid = !Number.isNaN(tb);
+        if (aValid && bValid && ta !== tb) {
+          return (ta - tb) * dir;
+        }
+        if (aValid !== bValid) {
+          return aValid ? -1 : 1;
+        }
+        const sa = (a.values[sortCol] || '').trim();
+        const sb = (b.values[sortCol] || '').trim();
+        if (sa !== sb) {
+          return sa.localeCompare(sb, 'zh-Hant') * dir;
+        }
+      }
+      return (a.rowIndex - b.rowIndex) * dir;
+    });
+
+    state.filteredRows = base;
 
     el.listCountBadge.textContent = state.searchQuery
       ? `${state.filteredRows.length} / ${state.rows.length} 筆`
@@ -757,6 +918,7 @@
   function openSettingsModal() {
     el.inputClientId.value = state.clientId;
     el.inputLongThreshold.value = String(state.longThreshold);
+    el.selectSortCol.value = String(state.sortColIndex);
     el.btnLogout.classList.toggle('hidden', !state.accessToken && !state.isDemo);
     el.settingsModal.classList.remove('hidden');
   }
@@ -771,6 +933,11 @@
 
     state.clientId = newClientId;
     state.longThreshold = newThreshold;
+
+    const nextSortCol = Number(el.selectSortCol.value);
+    if (!Number.isNaN(nextSortCol)) {
+      state.sortColIndex = nextSortCol;
+    }
 
     localStorage.setItem(STORAGE_KEYS.CLIENT_ID, newClientId);
     localStorage.setItem(STORAGE_KEYS.LONG_THRESHOLD, String(newThreshold));
@@ -794,6 +961,9 @@
     }
 
     closeSettingsModal();
+    if (state.rows.length > 0) {
+      applyFilterAndRenderList();
+    }
     if (!el.viewDetail.classList.contains('hidden') && state.selectedFilteredIdx >= 0) {
       renderDetailFields(state.filteredRows[state.selectedFilteredIdx]);
     }

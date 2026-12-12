@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>試算表行動檢視器</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ==================== 登入 / 歡迎畫面 ==================== -->
+    <section id="view-auth" class="view view-auth">
+      <div class="auth-card">
+        <div class="auth-icon" aria-hidden="true">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <path d="M3 9h18" />
+            <path d="M9 21V9" />
+          </svg>
+        </div>
+        <h1 id="auth-title" class="auth-title">試算表行動檢視器</h1>
+        <p class="auth-subtitle">
+          僅限擁有此 Google 試算表權限的帳號登入觀看。針對手機 Chrome 設計，長文字欄位支援獨立捲動與全螢幕閱讀。
+        </p>
+
+        <div id="auth-setup-notice" class="notice-box hidden">
+          <div class="notice-title">尚未設定 Google Client ID</div>
+          <p class="notice-text">
+            請先在 <code>config.js</code> 填入您的 OAuth Client ID，或點擊下方「設定 Client ID」直接於本機儲存測試。
+          </p>
+        </div>
+
+        <div id="auth-error-box" class="error-box hidden" role="alert"></div>
+
+        <div class="auth-actions">
+          <button id="btn-google-login" class="btn btn-primary btn-lg" type="button">
+            <svg class="google-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#fff" d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.46-1.71 4.28-5.27 4.28-3.17 0-5.76-2.63-5.76-5.86s2.59-5.86 5.76-5.86c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.79 4.1 14.69 3.2 12.17 3.2 7.1 3.2 3 7.3 3 12.5s4.1 9.3 9.17 9.3c5.3 0 8.81-3.72 8.81-8.96 0-.6-.07-1.06-.15-1.74z"/>
+            </svg>
+            <span>使用 Google 帳號登入</span>
+          </button>
+
+          <button id="btn-switch-account" class="btn btn-secondary hidden" type="button">
+            切換其他 Google 帳號
+          </button>
+
+          <div class="auth-secondary-row">
+            <button id="btn-open-settings-auth" class="btn btn-ghost" type="button">
+              設定 Client ID
+            </button>
+            <button id="btn-demo-mode" class="btn btn-ghost" type="button">
+              體驗範例資料
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-meta">
+          <span>試算表 ID：</span>
+          <code id="meta-sheet-id"></code>
+          <span>｜GID：</span>
+          <code id="meta-gid"></code>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 列表畫面 ==================== -->
+    <section id="view-list" class="view view-list hidden" aria-label="資料列表">
+      <header class="top-bar">
+        <div class="top-bar-main">
+          <div class="top-bar-titles">
+            <h1 id="list-sheet-title" class="top-title">載入中…</h1>
+            <div class="top-subtitle">
+              <span id="list-tab-name"></span>
+              <span id="list-count-badge" class="badge">0 筆</span>
+              <span id="demo-badge" class="badge badge-warn hidden">範例模式</span>
+            </div>
+          </div>
+          <div class="top-bar-actions">
+            <button id="btn-refresh" class="icon-btn" type="button" aria-label="重新整理資料" title="重新整理">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+            </button>
+            <button id="btn-list-settings" class="icon-btn" type="button" aria-label="設定與帳號" title="設定與帳號">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="search-row">
+          <div class="search-input-wrap">
+            <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              id="search-input"
+              type="search"
+              class="search-input"
+              placeholder="搜尋所有欄位關鍵字…"
+              autocomplete="off"
+              enterkeyhint="search"
+            />
+            <button id="btn-clear-search" class="clear-btn hidden" type="button" aria-label="清除搜尋">✕</button>
+          </div>
+
+          <select id="title-col-select" class="col-select" aria-label="選擇卡片主標題欄位" title="主標題欄位"></select>
+        </div>
+      </header>
+
+      <main id="list-container" class="list-container">
+        <!-- 動態渲染資料卡片 -->
+      </main>
+    </section>
+
+    <!-- ==================== 詳細檢視畫面 ==================== -->
+    <section id="view-detail" class="view view-detail hidden" aria-label="資料詳細內容">
+      <header class="detail-top-bar">
+        <button id="btn-back-list" class="back-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          <span>列表</span>
+        </button>
+
+        <div class="detail-header-center">
+          <div id="detail-row-badge" class="detail-row-badge">#1</div>
+          <div id="detail-header-title" class="detail-header-title">詳細資料</div>
+        </div>
+
+        <div class="detail-header-right">
+          <button id="btn-font-dec" class="chip-btn" type="button" aria-label="縮小字體" title="縮小字體">A-</button>
+          <button id="btn-font-inc" class="chip-btn" type="button" aria-label="放大字體" title="放大字體">A+</button>
+        </div>
+      </header>
+
+      <!-- 快速跳轉欄位列 -->
+      <nav id="field-jump-bar" class="field-jump-bar" aria-label="欄位快速跳轉"></nav>
+
+      <!-- 詳細內容區 -->
+      <main id="detail-container" class="detail-container">
+        <!-- 動態渲染短欄位與可捲動長欄位 -->
+      </main>
+
+      <!-- 底部上一筆 / 下一筆導覽列 -->
+      <footer class="detail-bottom-nav">
+        <button id="btn-prev-row" class="nav-row-btn" type="button">
+          ← 上一筆
+        </button>
+        <span id="detail-nav-pos" class="nav-row-pos">1 / 1</span>
+        <button id="btn-next-row" class="nav-row-btn" type="button">
+          下一筆 →
+        </button>
+      </footer>
+    </section>
+
+    <!-- ==================== 全螢幕長文閱讀器 ==================== -->
+    <div id="reader-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="reader-title">
+      <div class="reader-sheet">
+        <header class="reader-header">
+          <div class="reader-title-wrap">
+            <h2 id="reader-title" class="reader-title">欄位內容</h2>
+            <span id="reader-char-count" class="reader-meta"></span>
+          </div>
+          <div class="reader-actions">
+            <button id="btn-reader-copy" class="chip-btn" type="button">複製</button>
+            <button id="btn-reader-close" class="icon-btn" type="button" aria-label="關閉全螢幕閱讀">✕</button>
+          </div>
+        </header>
+        <div id="reader-body" class="reader-body"></div>
+      </div>
+    </div>
+
+    <!-- ==================== 設定 / 帳號 Modal ==================== -->
+    <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-card">
+        <header class="modal-header">
+          <h2 id="settings-title" class="modal-title">設定與帳號</h2>
+          <button id="btn-settings-close" class="icon-btn" type="button" aria-label="關閉設定">✕</button>
+        </header>
+
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="input-client-id" class="form-label">Google OAuth Client ID</label>
+            <input
+              id="input-client-id"
+              type="text"
+              class="form-input"
+              placeholder="xxxxxxxxxxxx-xxxx.apps.googleusercontent.com"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <p class="form-help">
+              建議正式發布時寫入 <code>config.js</code>；在此輸入則會儲存在您目前手機瀏覽器的本機儲存空間。
+            </p>
+          </div>
+
+          <div class="form-group">
+            <label for="input-long-threshold" class="form-label">長欄位捲動框字數門檻</label>
+            <input
+              id="input-long-threshold"
+              type="number"
+              min="20"
+              max="500"
+              step="10"
+              class="form-input"
+            />
+            <p class="form-help">超過此字數或包含換行的欄位，會自動以獨立可捲動區塊顯示。</p>
+          </div>
+
+          <div id="sheet-tabs-group" class="form-group hidden">
+            <label for="select-sheet-tab" class="form-label">切換工作表分頁</label>
+            <select id="select-sheet-tab" class="form-input"></select>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-save-settings" class="btn btn-primary" type="button">儲存設定</button>
+            <button id="btn-logout" class="btn btn-danger hidden" type="button">登出 / 切換帳號</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== Loading & Toast ==================== -->
+    <div id="loading-overlay" class="loading-overlay hidden" aria-live="polite">
+      <div class="spinner"></div>
+      <div id="loading-text" class="loading-text">正在讀取試算表…</div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
